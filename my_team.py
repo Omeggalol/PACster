@@ -6451,3 +6451,91 @@ class CoordinatedAgent(_BeforeCapsuleScreen):
         if all(self._maze(pos, enemy) > 1 for _, enemy, _ in invaders):
             return self._capsule_screen(state, pos, legal, normal)
         return normal
+
+
+TRIAL = 'open'
+"""Small experiments against the changed final-round agents."""
+
+_BeforeDeadlineRescue = CoordinatedAgent
+
+
+class CoordinatedAgent(_BeforeDeadlineRescue):
+    def _choose_attack(self, state, pos, legal, threats, carrying, mate):
+        own = state.get_agent_state(self.index)
+        partner = state.get_agent_state(self.other)
+        enemies = [state.get_agent_state(i) for i in self.enemies]
+        score = self.get_score(state)
+        rival_load = self._team_memory['_cargo_intelligence']['total']
+        if TRIAL == 'race' and self._r26_active(state) and all(enemy.is_pacman for enemy in enemies):
+            return _BeforeCyberExact._choose_attack(self,state,pos,legal,threats,carrying,mate)
+        if TRIAL == 'reply' and self._r26_active(state) and all(enemy.is_pacman for enemy in enemies):
+            rival_bank = sum(enemy.num_returned for enemy in enemies)
+            own_bank = sum(state.get_agent_state(i).num_returned for i in self.team)
+            if (rival_load >= 8 or own_bank + own.num_carrying + partner.num_carrying >= self.returned_to_win
+                    or rival_bank + rival_load >= self._intel_initial_food - 7):
+                return _BeforeCyberExact._choose_attack(self,state,pos,legal,threats,carrying,mate)
+        normal = super()._choose_attack(state,pos,legal,threats,carrying,mate)
+        if TRIAL in ('bank','shield') and own.is_pacman and carrying>=5 and normal[2] in (
+                'v24-trip','v24-foray','food','r26-route'):
+            risk_of_counter = rival_load >= max(6,score+1) and rival_load>=carrying
+            important = carrying>=8 or (score<=0<score+carrying)
+            if risk_of_counter and important:
+                horizon = min(23,self._bank_distance(pos)+5)
+                field = self._endgame_field(state,self.index,visible_only=False)
+                path = self._endgame_escape(field,pos,horizon=horizon)
+                if path:
+                    action = self._tw_action(pos,path[1])
+                    if action in legal:
+                        self._event('counter_bank')
+                        return action,path[-1],'counter-bank'
+        if TRIAL == 'shield' and not own.is_pacman and not own.scared_timer:
+            if partner.num_carrying and rival_load >= max(6,score+1):
+                return self._area_pressure(state,pos,legal,normal,taking_role=False)
+        return normal
+
+
+"""One active guard for an imminent comeback, or a race during an open window."""
+
+_BeforeRiskWindow = CoordinatedAgent
+
+
+class CoordinatedAgent(_BeforeRiskWindow):
+    def _r26_active(self, state):
+        if TRIAL == 'open':
+            ledger = self._team_memory.get('_cargo_intelligence', {})
+            if (self.get_score(state) <= 0 and ledger.get('total', 0) >= 9
+                    and all(state.get_agent_state(i).is_pacman for i in self.enemies)):
+                return True
+        return super()._r26_active(state)
+
+    def _choose_attack(self, state, pos, legal, threats, carrying, mate):
+        if TRIAL == 'open' and self._r26_active(state) and all(
+                state.get_agent_state(i).is_pacman for i in self.enemies):
+            return _BeforeCyberExact._choose_attack(self,state,pos,legal,threats,carrying,mate)
+        return super()._choose_attack(state,pos,legal,threats,carrying,mate)
+
+    def _should_defend(self, state, pos, invaders, tick):
+        normal = super()._should_defend(state,pos,invaders,tick)
+        if normal or TRIAL != 'reserve' or not self._home(pos):
+            return normal
+        own = state.get_agent_state(self.index)
+        if own.scared_timer or own.num_carrying:
+            return normal
+        score = self.get_score(state)
+        ledger = self._team_memory['_cargo_intelligence']
+        rival_returned = sum(state.get_agent_state(i).num_returned for i in self.enemies)
+        enemy_need = self._intel_initial_food - 2 - rival_returned
+        if score < 6 or ledger['total'] < min(score + 1,enemy_need - 2):
+            return normal
+        mate = state.get_agent_state(self.other)
+        if mate.is_pacman or mate.scared_timer:
+            self._event('counter_reserve')
+            return True
+        # Reserve one defender, using the existing plan when it assigns a role.
+        if self._cover_assignment:
+            keep = self._cover_assignment[2] == self.index
+        else:
+            keep = self.index == min(self.team)
+        if keep:
+            self._event('counter_reserve')
+        return keep
