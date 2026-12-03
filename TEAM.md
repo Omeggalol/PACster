@@ -1,6 +1,6 @@
 # Team Information
 
-**Course:** 
+**Course:** Computer and Information Science (UN)
 
 **Semester:** Semester 2, 2026
 
