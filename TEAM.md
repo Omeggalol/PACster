@@ -6,7 +6,7 @@
 
 **Instructor:** Zoran Bosnič
 
-**Team name:** Pacster
+**Team name:** PACster
 
 **Team members:**
 
