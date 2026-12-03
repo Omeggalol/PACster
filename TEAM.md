@@ -11,5 +11,5 @@
 **Team members:**
 
 * 63230174 - Jan kunstek - jk82476@student.uni-lj.si - Omeggalol
-* Student 2's Student number - Monika Simičak - ms84925@student.uni-lj.si - m243k
+* 63230298 - Monika Simičak - ms84925@student.uni-lj.si - m243k
 
